@@ -1,25 +1,18 @@
 import { QueryClient } from '@tanstack/react-query';
-import { authAdapter } from 'epicenter-libs';
 import { Suspense, use } from 'react';
 import { Navigate, useLoaderData } from 'react-router';
 import { Lang } from '~/components/lang';
-import { sessionAtom } from '~/query/auth';
+import { logoutProjectSession, sessionAtom } from '~/query/auth';
 import { store } from '~/store';
 import { AppliedAwaited } from '~/types/app';
 import './logout.scss';
 
 const loader = (queryClient: QueryClient) => async () => ({
-  promise: authAdapter
-    .logout({
-      // 401 on logout is fine, avoid propagating to errorManager
-      inert: (fault) => fault.status === 401,
-    })
-    .catch(() => null)
-    .then(() => {
-      queryClient.clear();
-      sessionStorage.clear();
-      store.set(sessionAtom, undefined);
-    }),
+  promise: logoutProjectSession().then(() => {
+    queryClient.clear();
+    sessionStorage.clear();
+    store.set(sessionAtom, undefined);
+  }),
 });
 
 const Impl = () => {

@@ -1,19 +1,17 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Fault, UserSession, authAdapter, groupAdapter } from 'epicenter-libs';
+import { Fault, UserSession, authAdapter, config, groupAdapter } from 'epicenter-libs';
 import { atom, useAtomValue } from 'jotai';
 import { useNavigate } from 'react-router';
 import invariant from 'tiny-invariant';
 import { store } from '~/store';
+import { projectSession } from './project-session';
 
 export const ADMIN_LOGIN_ERROR = 'ADMIN_LOGIN_ERROR';
 
 const pureSessionAtom = atom(authAdapter.getLocalSession());
 export const sessionAtom = atom(
-  (get) => {
-    const session = get(pureSessionAtom);
-    if (session && session?.objectType === 'admin') throw new Error(ADMIN_LOGIN_ERROR);
-    return session;
-  },
+  // The app sets the local Epicenter configuration after module imports.
+  (get) => projectSession(get(pureSessionAtom), config),
   (_, set, session: UserSession | undefined) => set(pureSessionAtom, session)
 );
 
@@ -69,18 +67,23 @@ export const useLogin = () =>
     onSuccess: ([session]) => store.set(sessionAtom, session),
   });
 
+export const logoutProjectSession = async () => {
+  if (!projectSession(authAdapter.getLocalSession(), config)) return;
+
+  await authAdapter
+    .logout({
+      // 401 on logout is fine, avoid propagating to errorManager
+      inert: (fault) => fault.status === 401,
+    })
+    .catch(() => null);
+};
+
 export const useLogout = (redirect = true) => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: () =>
-      authAdapter
-        .logout({
-          // 401 on logout is fine, avoid propagating to errorManager
-          inert: (fault) => fault.status === 401,
-        })
-        .catch(() => null),
+    mutationFn: logoutProjectSession,
     onSettled: () => {
       queryClient.clear();
       sessionStorage.clear();
