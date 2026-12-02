@@ -10,7 +10,7 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "postinstall": "patch-package",
-    "prepare": "husky"
+    "prepare": "cd .. && husky interface/.husky"
   },
   "dependencies": {
     "@csstools/normalize.css": "^12.1.1",

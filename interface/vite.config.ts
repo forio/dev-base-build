@@ -11,6 +11,7 @@ export default defineConfig({
     port: 8888,
   },
   base: './',
+  publicDir: 'static',
   build: {
     outDir: 'public',
   },

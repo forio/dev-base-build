@@ -12,45 +12,76 @@ class‑variance‑authority (`cva`)**.
 ## Table of contents
 
 1. [Quick start](#quick-start)
-2. [.env configuration](#env-configuration)
-3. [Project scripts](#project-scripts)
-4. [Architecture overview](#architecture-overview) • [Routing & guards](#routing--guards)
+2. [Deploy with Epicenter Pipeline](#deploy-with-epicenter-pipeline)
+3. [.env configuration](#env-configuration)
+4. [Project scripts](#project-scripts)
+5. [Architecture overview](#architecture-overview) • [Routing & guards](#routing--guards)
    • [Authentication flow](#authentication-flow) •
    [Data‑fetching conventions (`query/`)](#data-fetching-conventions-query) •
    [Extending the UI component system (`components/ui/`)](#extending-the-ui-component-system-componentsui)
-5. [Internationalization (i18n)](#internationalization-i18n)
+6. [Internationalization (i18n)](#internationalization-i18n)
 
 ---
 
 ## Quick start
 
 ```bash
-# 1  Use the Node version declared in .nvmrc
+cd interface
+nvm install
 nvm use
+npm ci
+```
 
-# 2  Install deps
-npm install
+Set your local Epicenter account and project in `interface/.env.local` using the
+[variables below](#env-configuration). Then run this from `interface/`.
 
-# 3  Create a local‑only .env and fill in the three vars below
-cp .env .env            # if the file doesn’t exist, create it manually
-
-# 4  Run the dev server
+```bash
 npm run dev             # http://localhost:8888
 ```
 
 > **Production note** When this bundle is served from
 > `https://forio.com/app/<account>/<project>/…`, Epicenter automatically reads the
 > **account** and **project** from the URL and injects them into every API call. The
-> `.env` file is **only** used when you develop on `localhost`, because the browser URL no
-> longer contains that information.
+> app reads the `VITE_DEV_*` settings when the Epicenter SDK detects a local URL.
+
+---
+
+## Deploy with Epicenter Pipeline
+
+The Vite app and its npm lockfile live in `interface/`. Put your simulation
+files in the sibling `model/` directory and set `MODEL` in
+`interface/src/query/run.ts` to the deployed model's filename. The default is
+`model.xlsx`. Update `RANGES` in the same file to match the model's variables.
+
+Connect the repository to an Epicenter project with the structured
+(`RATIONAL`) layout. In the project's Pipeline settings, add these operations
+in order.
+
+| Operation | Settings |
+| --- | --- |
+| Git Synchronize | Select the branch you want to deploy. |
+| NPM | Directory **Interface**, Node **24**, command `npm ci`. |
+| NPM | Directory **Interface**, Node **24**, command `npm run build`. |
+| Copy | Location **Interface**, From `public`, To left blank for the interface root. |
+
+The build writes `interface/public/index.html` and its assets. The Copy operation
+places them at the root of the deployed interface, so Epicenter can serve the
+app at `/app/<account>/<project>/`.
+
+Put static files that Vite should copy as-is, such as a favicon, in
+`interface/static/`. The `interface/public/` directory is regenerated on build.
+
+If the repository contains your model files, add a Copy item with location
+**Model** and leave both From and To blank to publish the contents of `model/`
+to the deployed model directory. Save and run the pipeline in Epicenter.
 
 ---
 
 ## .env configuration
 
-`src/main.tsx` switches the Epicenter SDK into _local mode_ (`config.isLocal() === true`)
-whenever the app is served by Vite. Provide the following variables in a top‑level
-**`.env`** file:
+`interface/src/main.tsx` reads the following variables when
+`config.isLocal()` is true. Set project-specific values in
+**`interface/.env.local`** to override the checked-in defaults.
 
 | Variable                         | Example             | Purpose                                      |
 | -------------------------------- | ------------------- | -------------------------------------------- |
@@ -61,7 +92,7 @@ whenever the app is served by Vite. Provide the following variables in a top‑l
 If `VITE_DEV_API_HOST` is omitted it falls back to `forio.com` – the public cloud.
 
 ```ts
-// src/main.tsx – excerpt
+// interface/src/main.tsx – excerpt
 if (config.isLocal()) {
   config.accountShortName = import.meta.env.VITE_DEV_ACCOUNT_SHORT_NAME;
   config.projectShortName = import.meta.env.VITE_DEV_PROJECT_SHORT_NAME;
@@ -73,21 +104,26 @@ if (config.isLocal()) {
 
 ## Project scripts
 
+Run these scripts from `interface/`.
+
 | Script            | Description                                                           |
 | ----------------- | --------------------------------------------------------------------- |
 | `npm run dev`     | Launches Vite with React Fast‑refresh on **`localhost:8888`**         |
-| `npm run build`   | Type‑checks (`tsc -b`) then builds a production bundle into `public/` |
+| `npm run build`   | Type‑checks (`tsc -b`) then writes the bundle to `interface/public/` |
+| `npm run typecheck` | Runs TypeScript checks without building the bundle                  |
 | `npm run preview` | Serves the **built** bundle locally                                   |
-| `npm run lint`    | ESLint + TypeScript rules (see `.eslintrc.cjs`)                       |
+| `npm run lint`    | Runs ESLint using `eslint.config.js`                                  |
 | `postinstall`     | Applies any **patch‑package** overrides                               |
 
 ---
 
 ## Architecture overview
 
+Paths in this section and the localization section are relative to `interface/`.
+
 ### Routing & guards
 
-File‑based routes live under **`src/routes/`**. A single HashRouter tree is created in
+Route components live under **`src/routes/`**. A single HashRouter tree is created in
 `main.tsx`:
 
 | URL             | Guard                | Shell              | Purpose                                                |
