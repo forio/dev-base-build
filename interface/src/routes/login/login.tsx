@@ -1,4 +1,3 @@
-import { VisuallyHidden } from '@radix-ui/react-visually-hidden';
 import { Fault, Group } from 'epicenter-libs';
 import { useState } from 'react';
 import invariant from 'tiny-invariant';
@@ -14,14 +13,15 @@ import styles from './login.module.scss';
 import { PasswordReset } from './password-reset';
 
 export function Login() {
-  const { mutateAsync: login } = useLogin();
+  const { mutateAsync: login, isPending } = useLogin();
   const [error, setError] = useState<string | null>(null);
   const [availableGroups, setAvailableGroups] = useState<Group[]>([]);
 
-  const needsSelectGroup = availableGroups.length > 1;
+  const needsSelectGroup = availableGroups.length > 0;
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (isPending) return;
     const formData = new FormData(e.currentTarget);
 
     const handle = formData.get('handle');
@@ -51,7 +51,7 @@ export function Login() {
     const row = target.closest<HTMLTableRowElement>('tr');
     if (!row) return;
     const radio = row.querySelector<HTMLInputElement>('input[type="radio"]');
-    if (!radio) return;
+    if (!radio || target === radio) return;
     radio.click();
     radio.focus();
   };
@@ -100,9 +100,14 @@ export function Login() {
                   {availableGroups.map((group) => (
                     <tr key={group.groupKey} onClick={handleRowClick}>
                       <td>
-                        <VisuallyHidden>
-                          <input type="radio" name="groupKey" value={group.groupKey} />
-                        </VisuallyHidden>
+                        <input
+                          type="radio"
+                          name="groupKey"
+                          value={group.groupKey}
+                          aria-label={group.name}
+                          defaultChecked={availableGroups.length === 1}
+                          disabled={isPending}
+                        />
                       </td>
                       <td>{group.event}</td>
                       <td>{group.organization}</td>
@@ -115,23 +120,25 @@ export function Login() {
             )}
             {needsSelectGroup ? (
               <div className={styles.finalize}>
-                <Button type="submit" variant="primary" size="md">
+                <Button type="submit" variant="primary" size="md" disabled={isPending}>
                   <Lang>login</Lang>
                 </Button>
                 <Button
                   type="button"
                   variant="ghost"
                   size="md"
+                  disabled={isPending}
                   onClick={(e: React.MouseEvent<HTMLButtonElement>) => {
                     e.currentTarget?.form?.reset();
                     setAvailableGroups([]);
+                    setError(null);
                   }}
                 >
                   <Lang>login_as_another_user</Lang>
                 </Button>
               </div>
             ) : (
-              <Button type="submit" variant="primary" size="md">
+              <Button type="submit" variant="primary" size="md" disabled={isPending}>
                 <Lang>login</Lang>
               </Button>
             )}
