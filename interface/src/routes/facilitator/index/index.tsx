@@ -12,6 +12,7 @@ export const Route = () => {
   const session = useGuardedSession();
 
   const { data: currentEpisode } = useSuspenseQuery(EpisodeQuery.current({ session }));
+  invariant(currentEpisode, 'Facilitator has no current episode');
   const { data: episodes = [] } = useSuspenseQuery(EpisodeQuery.list({ session }));
 
   const [selectedEpisodeKey, setSelectedEpisodeKey] = useState(currentEpisode.episodeKey);

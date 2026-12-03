@@ -1,3 +1,5 @@
 {
-  "play": "Play"
+  "play": "Play",
+  "waiting_for_episode": "Waiting for the facilitator to start an episode.",
+  "episode_check_failed": "Could not check for an episode."
 }

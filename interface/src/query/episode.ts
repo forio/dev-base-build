@@ -19,7 +19,7 @@ const current = ({ session }: { session: UserSession }) =>
           .create(episodeName, session.groupName!)
           .then((episode) => episode as unknown as EpisodeReadOutView);
       }
-      throw new Fault({ status: 404, message: 'No episode found' });
+      return null;
     },
     staleTime: Infinity,
     retry(failureCount, error) {
