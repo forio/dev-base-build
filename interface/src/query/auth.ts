@@ -9,10 +9,14 @@ import { projectSession } from './project-session';
 export const ADMIN_LOGIN_ERROR = 'ADMIN_LOGIN_ERROR';
 
 const pureSessionAtom = atom(authAdapter.getLocalSession());
+export const awaitingLogoutAtom = atom(false);
 export const sessionAtom = atom(
   // The app sets the local Epicenter configuration after module imports.
   (get) => projectSession(get(pureSessionAtom), config),
-  (_, set, session: UserSession | undefined) => set(pureSessionAtom, session)
+  (_, set, session: UserSession | undefined) => {
+    set(awaitingLogoutAtom, false);
+    set(pureSessionAtom, session);
+  }
 );
 
 export const readSessionSync = () => store.get(sessionAtom);

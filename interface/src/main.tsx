@@ -11,7 +11,6 @@ import { ErrorBoundary } from '~/layouts/error-boundary';
 import { RedirectIfAuthed } from '~/layouts/redirect-if-authed';
 import { RequireFocusedAuth } from '~/layouts/require-focused-auth';
 import {
-  awaitingLogoutAtom,
   matchAttemptRegenerate,
   matchUnrecoverableSession,
   regenerateSession,
@@ -23,7 +22,7 @@ import { PlayerHome } from '~/routes/play/index';
 import { PlayerShell } from '~/routes/play/play';
 import { store } from '~/store';
 import '~/styles/global.scss';
-import { readSessionSync } from './query/auth';
+import { awaitingLogoutAtom, readSessionSync } from './query/auth';
 
 if (config.isLocal()) {
   config.accountShortName = import.meta.env.VITE_DEV_ACCOUNT_SHORT_NAME;

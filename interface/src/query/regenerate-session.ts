@@ -1,7 +1,6 @@
-import { authAdapter, Fault, Session } from 'epicenter-libs';
-import { atom } from 'jotai';
+import { authAdapter, Fault, UserSession } from 'epicenter-libs';
 import { store } from '~/store';
-import { ADMIN_LOGIN_ERROR, readSessionSync, sessionAtom } from './auth';
+import { ADMIN_LOGIN_ERROR, awaitingLogoutAtom, readSessionSync, sessionAtom } from './auth';
 
 export const matchAttemptRegenerate = (() => {
   const status = 401;
@@ -10,28 +9,31 @@ export const matchAttemptRegenerate = (() => {
     Boolean(error.status === status && error.code && codes.includes(error.code));
 })();
 
-export const awaitingLogoutAtom = atom(false);
-
-let regeneratePromise: null | Promise<Session> = null; // one global promise
+let regeneration: { session: UserSession; promise: Promise<void> } | undefined;
 export const regenerateSession = () => {
-  if (regeneratePromise) return regeneratePromise;
   const session = readSessionSync();
   if (!session?.groupKey) return Promise.reject();
-  regeneratePromise = authAdapter.regenerate(session.groupKey, {
-    inert: true,
-  });
-  return regeneratePromise
-    .then((session) => {
-      regeneratePromise = null;
-      if (session.objectType === 'admin') throw new Error(ADMIN_LOGIN_ERROR);
-      store.set(sessionAtom, session);
+  if (regeneration?.session === session) return regeneration.promise;
+
+  const promise = authAdapter
+    .regenerate(session.groupKey, { inert: true })
+    .then((regenerated) => {
+      if (readSessionSync() !== session) throw new Error('Session changed during regeneration');
+      if (regenerated.objectType === 'admin') throw new Error(ADMIN_LOGIN_ERROR);
+      store.set(sessionAtom, regenerated);
     })
     .catch((error) => {
-      console.error(error);
-      regeneratePromise = null;
-      store.set(awaitingLogoutAtom, true);
+      if (readSessionSync() === session) {
+        console.error(error);
+        store.set(awaitingLogoutAtom, true);
+      }
       throw error;
+    })
+    .finally(() => {
+      if (regeneration?.promise === promise) regeneration = undefined;
     });
+  regeneration = { session, promise };
+  return promise;
 };
 
 export const matchUnrecoverableSession = (error: Fault) =>
