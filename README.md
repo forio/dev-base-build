@@ -48,32 +48,59 @@ npm run dev             # http://localhost:8888
 
 ## Deploy with Epicenter Pipeline
 
-The Vite app and its npm lockfile live in `interface/`. Put your simulation
-files in the sibling `model/` directory and set `MODEL` in
-`interface/src/query/run.ts` to the deployed model's filename. The default is
-`model.xlsx`. Update `RANGES` in the same file to match the model's variables.
+### Repository layout
 
-Connect the repository to an Epicenter project with the structured
-(`RATIONAL`) layout. In the project's Pipeline settings, add these operations
-in order.
+```text
+interface/
+  src/               React app
+  static/            Optional files Vite copies as-is, such as a favicon
+  public/            Generated build output, ignored by Git
+  package.json
+  package-lock.json
+model/               Simulation model files and any supporting files
+```
 
-| Operation | Settings |
-| --- | --- |
-| Git Synchronize | Select the branch you want to deploy. |
-| NPM | Directory **Interface**, Node **24**, command `npm ci`. |
-| NPM | Directory **Interface**, Node **24**, command `npm run build`. |
-| Copy | Location **Interface**, From `public`, To left blank for the interface root. |
+Epicenter's **Developer** directory layout (`RATIONAL`) keeps the Git checkout
+under `src/` and the deployed files under `target/`. Pipeline runs npm in
+`src/interface/` and Vite writes the build to `src/interface/public/`.
 
-The build writes `interface/public/index.html` and its assets. The Copy operation
-places them at the root of the deployed interface, so Epicenter can serve the
-app at `/app/<account>/<project>/`.
+When you add your model to `model/`, set `MODEL` in `interface/src/query/run.ts`
+to the deployed filename. The starter defaults to `model.xlsx`. Update
+`RANGES` in the same file to match your model's variables.
 
-Put static files that Vite should copy as-is, such as a favicon, in
-`interface/static/`. The `interface/public/` directory is regenerated on build.
+### Configure the Epicenter project
 
-If the repository contains your model files, add a Copy item with location
-**Model** and leave both From and To blank to publish the contents of `model/`
-to the deployed model directory. Save and run the pipeline in Epicenter.
+1. Open the project in the Epicenter dashboard. In **Settings**, set
+   **Directory Layout** to **Developer**.
+2. Open **Settings → Git Integration**. Enter your repository's SSH URL, such
+   as `ssh://git@github.com/org/repo.git`, and select **Generate Keys**. Add the
+   public key under **Settings → Deploy keys** in the GitHub repository.
+   Read access is sufficient for Pipeline to pull the branch.
+3. Back in Epicenter, select **Initialize Repository** if prompted. Review the
+   files listed in the confirmation before proceeding. The initial pull can
+   replace files already in the project's source directory.
+4. Open **Pipeline → New Pipeline**, give it a name, and use **Add Operation**
+   to add these operations in order.
+
+   | Operation | Settings |
+   | --- | --- |
+   | **Git Synchronize** | Choose the remote branch to deploy. |
+   | **NPM** | Directory **Interface**, Node **24**, command `npm ci`. |
+   | **NPM** | Directory **Interface**, Node **24**, command `npm run build`. |
+   | **Copy** | Location **Interface**, From `public`, To blank. |
+
+   Copy paths are relative to the selected location. The Interface copy places
+   `index.html` and its assets directly in `target/interface/`. If you have
+   model files, add a second item to the same **Copy** operation. Select
+   **Model** and leave **From** and **To** blank to copy `src/model/` to
+   `target/model/`.
+
+5. Select **Save**, then **Execute**. Check **History** for a successful run,
+   then open `/app/<account>/<project>/` on your Epicenter host to verify that
+   the app loads.
+
+For later deployments, push your changes to the configured branch and execute
+the saved pipeline again.
 
 ---
 
@@ -143,12 +170,13 @@ All auth calls use the **`authAdapter`** from `epicenter-libs` v3, wrapped in
 TanStack Query **mutations** (`src/query/auth.ts`).
 
 1. **Login** `authAdapter.login({ handle, password, groupKey? })` – if the response has
-   `multipleGroups: true` we fetch the list of groups, render a radio table, and re‑submit
-   with a chosen `groupKey`.
+   `multipleGroups: true` we fetch the available groups and let the user confirm a
+   `groupKey`. A single available group is preselected.
 2. **Session regeneration** Epicenter expires tokens after inactivity. Errors with codes
    `AUTHENTICATION_EXPIRED` or `AUTHENTICATION_INVALIDATED` trigger the
    `regenerateSession()` helper, which calls `authAdapter.regenerate()` and then retries
-   the failed query transparently.
+   the failed query. If regeneration fails, signing in again restores automatic
+   regeneration for the new session.
 3. **Logout (`#/logout`)** The dedicated route calls `authAdapter.logout()`, clears the
    QueryClient, wipes Jotai atoms, and finally navigates to `/login`.
 
@@ -184,16 +212,18 @@ const current = ({ session }: { session: UserSession }) =>
           .create(episodeName, session.groupName!)
           .then((episode) => episode as unknown as EpisodeReadOutView);
       }
-      throw new Error('No episode found');
+      return null;
     },
     staleTime: Infinity,
-    enabled: Boolean(session.groupName),
+    retry(failureCount, error) {
+      if (error instanceof Fault && error.status === 404) return false;
+      return failureCount < 3;
+    },
   });
 ```
 
-> When you pass this object to `useQuery(EpisodeQuery.current({ session }))` the key is
-> guaranteed to change whenever **`session.groupName`** does, which forces a refetch
-> instead of leaking data across groups.
+The query key includes the group name and role. For participants, an empty episode
+list returns `null` and the player home offers a retry before loading a run.
 
 ### Extending the UI component system (`components/ui/`)
 
