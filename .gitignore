@@ -9,13 +9,13 @@ lerna-debug.log*
 # proxy server
 env.json
 
-# deployment config
+# credentials from the previous deployment CLI
 cli/config.json
 
-# build directories
-public
-dist
-dist-ssr
+# frontend build directories
+/interface/public/
+/interface/dist/
+/interface/dist-ssr/
 
 # dependencies
 node_modules

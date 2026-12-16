@@ -12,45 +12,103 @@ class‑variance‑authority (`cva`)**.
 ## Table of contents
 
 1. [Quick start](#quick-start)
-2. [.env configuration](#env-configuration)
-3. [Project scripts](#project-scripts)
-4. [Architecture overview](#architecture-overview) • [Routing & guards](#routing--guards)
+2. [Deploy with Epicenter Pipeline](#deploy-with-epicenter-pipeline)
+3. [.env configuration](#env-configuration)
+4. [Project scripts](#project-scripts)
+5. [Architecture overview](#architecture-overview) • [Routing & guards](#routing--guards)
    • [Authentication flow](#authentication-flow) •
    [Data‑fetching conventions (`query/`)](#data-fetching-conventions-query) •
    [Extending the UI component system (`components/ui/`)](#extending-the-ui-component-system-componentsui)
-5. [Internationalization (i18n)](#internationalization-i18n)
+6. [Internationalization (i18n)](#internationalization-i18n)
 
 ---
 
 ## Quick start
 
 ```bash
-# 1  Use the Node version declared in .nvmrc
+cd interface
+nvm install
 nvm use
+npm ci
+```
 
-# 2  Install deps
-npm install
+Set your local Epicenter account and project in `interface/.env.local` using the
+[variables below](#env-configuration). Then run this from `interface/`.
 
-# 3  Create a local‑only .env and fill in the three vars below
-cp .env .env            # if the file doesn’t exist, create it manually
-
-# 4  Run the dev server
+```bash
 npm run dev             # http://localhost:8888
 ```
 
 > **Production note** When this bundle is served from
 > `https://forio.com/app/<account>/<project>/…`, Epicenter automatically reads the
 > **account** and **project** from the URL and injects them into every API call. The
-> `.env` file is **only** used when you develop on `localhost`, because the browser URL no
-> longer contains that information.
+> app reads the `VITE_DEV_*` settings when the Epicenter SDK detects a local URL.
+
+---
+
+## Deploy with Epicenter Pipeline
+
+### Repository layout
+
+```text
+interface/
+  src/               React app
+  static/            Optional files Vite copies as-is, such as a favicon
+  public/            Generated build output, ignored by Git
+  package.json
+  package-lock.json
+model/               Simulation model files and any supporting files
+```
+
+Epicenter's **Developer** directory layout (`RATIONAL`) keeps the Git checkout
+under `src/` and the deployed files under `target/`. Pipeline runs npm in
+`src/interface/` and Vite writes the build to `src/interface/public/`.
+
+When you add your model to `model/`, set `MODEL` in `interface/src/query/run.ts`
+to the deployed filename. The starter defaults to `model.xlsx`. Update
+`RANGES` in the same file to match your model's variables.
+
+### Configure the Epicenter project
+
+1. Open the project in the Epicenter dashboard. In **Settings**, set
+   **Directory Layout** to **Developer**.
+2. Open **Settings → Git Integration**. Enter your repository's SSH URL, such
+   as `ssh://git@github.com/org/repo.git`, and select **Generate Keys**. Add the
+   public key under **Settings → Deploy keys** in the GitHub repository.
+   Read access is sufficient for Pipeline to pull the branch.
+3. Back in Epicenter, select **Initialize Repository** if prompted. Review the
+   files listed in the confirmation before proceeding. The initial pull can
+   replace files already in the project's source directory.
+4. Open **Pipeline → New Pipeline**, give it a name, and use **Add Operation**
+   to add these operations in order.
+
+   | Operation | Settings |
+   | --- | --- |
+   | **Git Synchronize** | Choose the remote branch to deploy. |
+   | **NPM** | Directory **Interface**, Node **24**, command `npm ci`. |
+   | **NPM** | Directory **Interface**, Node **24**, command `npm run build`. |
+   | **Copy** | Location **Interface**, From `public`, To blank. |
+
+   Copy paths are relative to the selected location. The Interface copy places
+   `index.html` and its assets directly in `target/interface/`. If you have
+   model files, add a second item to the same **Copy** operation. Select
+   **Model** and leave **From** and **To** blank to copy `src/model/` to
+   `target/model/`.
+
+5. Select **Save**, then **Execute**. Check **History** for a successful run,
+   then open `/app/<account>/<project>/` on your Epicenter host to verify that
+   the app loads.
+
+For later deployments, push your changes to the configured branch and execute
+the saved pipeline again.
 
 ---
 
 ## .env configuration
 
-`src/main.tsx` switches the Epicenter SDK into _local mode_ (`config.isLocal() === true`)
-whenever the app is served by Vite. Provide the following variables in a top‑level
-**`.env`** file:
+`interface/src/main.tsx` reads the following variables when
+`config.isLocal()` is true. Set project-specific values in
+**`interface/.env.local`** to override the checked-in defaults.
 
 | Variable                         | Example             | Purpose                                      |
 | -------------------------------- | ------------------- | -------------------------------------------- |
@@ -61,7 +119,7 @@ whenever the app is served by Vite. Provide the following variables in a top‑l
 If `VITE_DEV_API_HOST` is omitted it falls back to `forio.com` – the public cloud.
 
 ```ts
-// src/main.tsx – excerpt
+// interface/src/main.tsx – excerpt
 if (config.isLocal()) {
   config.accountShortName = import.meta.env.VITE_DEV_ACCOUNT_SHORT_NAME;
   config.projectShortName = import.meta.env.VITE_DEV_PROJECT_SHORT_NAME;
@@ -73,21 +131,26 @@ if (config.isLocal()) {
 
 ## Project scripts
 
+Run these scripts from `interface/`.
+
 | Script            | Description                                                           |
 | ----------------- | --------------------------------------------------------------------- |
 | `npm run dev`     | Launches Vite with React Fast‑refresh on **`localhost:8888`**         |
-| `npm run build`   | Type‑checks (`tsc -b`) then builds a production bundle into `public/` |
+| `npm run build`   | Type‑checks (`tsc -b`) then writes the bundle to `interface/public/` |
+| `npm run typecheck` | Runs TypeScript checks without building the bundle                  |
 | `npm run preview` | Serves the **built** bundle locally                                   |
-| `npm run lint`    | ESLint + TypeScript rules (see `.eslintrc.cjs`)                       |
+| `npm run lint`    | Runs ESLint using `eslint.config.js`                                  |
 | `postinstall`     | Applies any **patch‑package** overrides                               |
 
 ---
 
 ## Architecture overview
 
+Paths in this section and the localization section are relative to `interface/`.
+
 ### Routing & guards
 
-File‑based routes live under **`src/routes/`**. A single HashRouter tree is created in
+Route components live under **`src/routes/`**. A single HashRouter tree is created in
 `main.tsx`:
 
 | URL             | Guard                | Shell              | Purpose                                                |
@@ -107,12 +170,13 @@ All auth calls use the **`authAdapter`** from `epicenter-libs` v3, wrapped in
 TanStack Query **mutations** (`src/query/auth.ts`).
 
 1. **Login** `authAdapter.login({ handle, password, groupKey? })` – if the response has
-   `multipleGroups: true` we fetch the list of groups, render a radio table, and re‑submit
-   with a chosen `groupKey`.
+   `multipleGroups: true` we fetch the available groups and let the user confirm a
+   `groupKey`. A single available group is preselected.
 2. **Session regeneration** Epicenter expires tokens after inactivity. Errors with codes
    `AUTHENTICATION_EXPIRED` or `AUTHENTICATION_INVALIDATED` trigger the
    `regenerateSession()` helper, which calls `authAdapter.regenerate()` and then retries
-   the failed query transparently.
+   the failed query. If regeneration fails, signing in again restores automatic
+   regeneration for the new session.
 3. **Logout (`#/logout`)** The dedicated route calls `authAdapter.logout()`, clears the
    QueryClient, wipes Jotai atoms, and finally navigates to `/login`.
 
@@ -148,16 +212,18 @@ const current = ({ session }: { session: UserSession }) =>
           .create(episodeName, session.groupName!)
           .then((episode) => episode as unknown as EpisodeReadOutView);
       }
-      throw new Error('No episode found');
+      return null;
     },
     staleTime: Infinity,
-    enabled: Boolean(session.groupName),
+    retry(failureCount, error) {
+      if (error instanceof Fault && error.status === 404) return false;
+      return failureCount < 3;
+    },
   });
 ```
 
-> When you pass this object to `useQuery(EpisodeQuery.current({ session }))` the key is
-> guaranteed to change whenever **`session.groupName`** does, which forces a refetch
-> instead of leaking data across groups.
+The query key includes the group name and role. For participants, an empty episode
+list returns `null` and the player home offers a retry before loading a run.
 
 ### Extending the UI component system (`components/ui/`)
 
